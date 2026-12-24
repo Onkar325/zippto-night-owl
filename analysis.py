@@ -47,4 +47,34 @@ SELECT b.*, CASE WHEN period='night' AND since_launch THEN cost/n ELSE 0 END sto
 FROM base b LEFT JOIN cost USING(store_id,week) LEFT JOIN n USING(store_id,week);
 """)
 
+# ---------- The 12 questions ----------
+S = "FROM clean WHERE since_launch"
+NSTORE = f"(SELECT count(*)*{C['night_store_cost_per_store_per_night_inr']} FROM store_nights)"
+Q = [
+("Delivered orders after cleaning", "SELECT count(*) orders FROM clean"),
+("Net GMV by city since launch", f"SELECT city, round(sum(gmv-refund),2) net_gmv {S} GROUP BY 1 ORDER BY 2 DESC"),
+("Night share of orders %", f"SELECT round(100*avg((period='night')::INT),2) pct {S}"),
+("AOV (GMV)", f"SELECT period, round(avg(gmv),2) aov {S} GROUP BY 1 ORDER BY 1 DESC"),
+("On-time %", f"SELECT period, round(100*avg(on_time),2) on_time_pct {S} GROUP BY 1 ORDER BY 1 DESC"),
+("Contribution margin per order (INR)", f"""SELECT period, round((sum(net_revenue-rider_cost-packaging)
+  - CASE WHEN period='night' THEN {NSTORE} ELSE 0 END)/count(*),2) cm_per_order {S} GROUP BY period ORDER BY 1 DESC"""),
+("City with most negative night margin per order", f"""WITH o AS (SELECT city, sum(net_revenue-rider_cost-packaging) v, count(*) n {S} AND period='night' GROUP BY 1),
+  s AS (SELECT city, count(*)*{C['night_store_cost_per_store_per_night_inr']} cost FROM store_nights GROUP BY 1)
+  SELECT city, round((v-cost)/n,2) night_cm_per_order FROM o JOIN s USING(city) ORDER BY 2"""),
+("Night repeat rate %", f"SELECT round(100*avg((n>=2)::INT),2) pct FROM (SELECT customer_id, count(*) n {S} AND period='night' GROUP BY 1)"),
+("Refund rate %", f"SELECT period, round(100*sum(refund)/sum(gmv),3) refund_pct {S} GROUP BY 1 ORDER BY 1 DESC"),
+("Duplicate rows removed", "SELECT (SELECT count(*) FROM typed)-(SELECT count(*) FROM dedup) removed"),
+("Raw rows stamped in UTC", "SELECT count(*) utc_rows FROM orders WHERE created_at LIKE '%Z'"),
+("Night orders per assigned user, and lift", f"""WITH u AS (SELECT experiment_group g, count(*) users FROM experiment_assignment GROUP BY 1),
+  o AS (SELECT experiment_group g, count(*) n {S} AND period='night' GROUP BY 1),
+  r AS (SELECT g, users, n, n*1.0/users per_user FROM u JOIN o USING(g))
+  SELECT g, users, n, round(per_user,4) per_user,
+  round(100*(per_user/max(per_user) FILTER (WHERE g='control') OVER ()-1),2) lift_pct FROM r ORDER BY g"""),
+]
+md = ["# Answer table\nCleaning SQL is in `analysis.py`; queries run on the `clean` table it builds.\n"]
+for i,(title,sql) in enumerate(Q,1):
+    res = db.execute(sql).df()
+    print(f"Q{i} {title}\n{res.to_string(index=False)}\n")
+    md.append(f"## Q{i}. {title}\n```\n{res.to_string(index=False)}\n```\n```sql\n{sql}\n```\n")
+open("outputs/answers.md","w").write("\n".join(md))
 db.execute("COPY clean TO 'data/orders_clean.parquet' (FORMAT parquet, COMPRESSION zstd)")
