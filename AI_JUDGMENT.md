@@ -16,4 +16,4 @@ Its first SQL used `week` as a bare column alias, which failed. It then typed th
 - Margin excludes refunds, following the cost sheet; refunds are reported separately.
 - The city recommendation is a projection, not something the experiment tested.
 
-<!-- Add one mistake you found yourself while reviewing the work. -->
+## While running the Day 4 scripts I got `FileNotFoundError: data/orders_clean.parquet`. The cause was not the code: I was running `economics.py` from the outer `day1_21Dec` folder instead of the repo folder `zippto-night-owl`. The script uses relative paths, so it looked for `data/` in the wrong place. I fixed it by moving into the repo folder, re-copying the files there, and deleting the stray copies in the outer folder. I then used `git status` and `git ls-files` to check that only project files were tracked and that `data/orders.csv` and my API key file were not. Lesson: relative paths make scripts depend on where they are run, and I now check my working directory before running anything.
