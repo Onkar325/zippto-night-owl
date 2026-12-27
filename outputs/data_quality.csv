@@ -1,0 +1,10 @@
+issue,rows_affected,before,after,fix
+Duplicate order_id rows,3702,340249,336547,"Keep one row per order_id, preferring the IST app copy"
+  of which duplicated refund rows,123,,,Same rule
+Timestamps in UTC (legacy_pos),102224,102224 rows off by 5h30m,0,Add 5h30m to get IST
+  rows that would land in the wrong day/night period if left in UTC,17710,17710,0,Fixed by the same conversion
+City spelling variants,102359,13,4,Use the city of the store
+Test orders (is_test),917,917,0,Remove (900 left after de-duplication)
+Refunds stored as negative rows,10005,negative GMV rows,joined to orders,Link to original order by dropping -R suffix
+Cancelled orders,8661,,,Exclude: only delivered orders count
+Final delivered orders,316981,340249,316981,Funnel: raw -> de-duplicated -> no tests -> delivered
